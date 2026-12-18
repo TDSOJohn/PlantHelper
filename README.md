@@ -474,11 +474,11 @@ sqlite3.connect('data/plants.export.sqlite').executescript(
 cp ../plants_db/plants.thumbs.sqlite data/plants.thumbs.sqlite
 
 # then to the Pi, into its clone
-scp data/plants.export.sqlite plants.local:plants/data/plants.export.sqlite
-scp data/plants.thumbs.sqlite plants.local:plants/data/plants.thumbs.sqlite
+scp data/plants.export.sqlite plants.local:PlantHelper/data/plants.export.sqlite
+scp data/plants.thumbs.sqlite plants.local:PlantHelper/data/plants.thumbs.sqlite
 
 # and on the Pi, as usual
-cd plants && sudo ./install.sh
+cd PlantHelper && sudo ./install.sh
 ```
 
 The `scp` on its own is the whole update where you do not run the app locally,
@@ -1081,14 +1081,14 @@ Boot the Pi and `ssh <user>@plants.local`. iOS, macOS and Linux all resolve
 
 ```sh
 # on the Pi
-git clone <this repo> plants && cd plants
+git clone <this repo> PlantHelper && cd PlantHelper
 
 # on the machine that built the catalogue — only if you want pfaf's figures,
 # which do not travel in the repo. Into the clone, not into /var/lib, so that
 # install.sh still stages and restarts it properly.
-scp data/plants.export.sqlite plants.local:plants/data/plants.export.sqlite
+scp data/plants.export.sqlite plants.local:PlantHelper/data/plants.export.sqlite
 # and the catalogue's photos, likewise — see "Photos in the catalogue"
-scp data/plants.thumbs.sqlite plants.local:plants/data/plants.thumbs.sqlite
+scp data/plants.thumbs.sqlite plants.local:PlantHelper/data/plants.thumbs.sqlite
 
 # back on the Pi
 sudo ./install.sh
