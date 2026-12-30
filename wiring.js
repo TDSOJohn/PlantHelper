@@ -18,6 +18,9 @@ window.addEventListener('hashchange', (e) => {
 
 $('#back').onclick = () => history.back();
 
+// A tablet turned round, or a window dragged narrower.
+WIDE.addEventListener('change', () => layOut());
+
 for (const radio of schedRadios(PLANT_SCHED)) {
   radio.onchange = () => {
     showSchedPanels(PLANT_SCHED);

@@ -16,6 +16,34 @@ function route() {
   return (location.hash || '#/').slice(1);
 }
 
+/* A screen with room for two pages at once: a list, and what was opened from
+   it. The same figure is in styles.css, which does everything about the wide
+   layout that is a matter of where things go. What is here is the part CSS
+   cannot do, which is to have the list drawn at all while a plant is open. */
+const WIDE = window.matchMedia('(min-width: 1000px)');
+
+/* The list each page stands beside. A page not named here has the screen to
+   itself at any width. */
+const BESIDE = {
+  detail: 'all', edit: 'all',
+  'species-detail': 'species', 'species-edit': 'species',
+  'seed-detail': 'seeds', 'seed-edit': 'seeds',
+  'catalog-detail': 'catalog'
+};
+
+/* How to draw each of those lists without going to it. Handed `follow` when
+   the page beside it has just changed, which is when a list turns to whatever
+   page of itself holds the open row. */
+const LISTS = {
+  all: (follow) => drawAll(follow),
+  species: (follow) => drawSpecies(follow),
+  seeds: () => drawSeeds(),
+  catalog: () => drawCatalogBeside()
+};
+
+let shown = 'list';              // the view the route asked for
+let shownPath = null;            // and the route it was last laid out at
+
 /**
  * Draw one view, and work out from the route whether it needs a way back.
  *
@@ -30,21 +58,92 @@ function route() {
  * being a tab; the catalogue search lost one the moment it became one.
  */
 function show(view, title) {
-  for (const name of VIEWS) {
-    $('#view-' + name).hidden = name !== view;
-  }
+  shown = view;
   $('#title').textContent = title;
+  paneTitle(view, title);
 
+  const moved = route() !== shownPath;
+  layOut();
+  // With the list still on screen there is a place to lose, so a redraw that
+  // went nowhere — a sync, a plant ticked off — leaves the scroll alone.
+  if (moved || !WIDE.matches) toTop(view);
+}
+
+/**
+ * Put on screen whatever `shown` calls for at this width: the view alone, or
+ * the view with its list beside it. Apart from `show` because turning a
+ * tablet round has to do this much without redrawing a half-typed form.
+ */
+function layOut() {
   const path = route();
+  const follow = path !== shownPath;
+  shownPath = path;
+
+  const beside = (WIDE.matches && BESIDE[shown]) || '';
+  for (const name of VIEWS) {
+    $('#view-' + name).hidden = name !== shown && name !== beside;
+  }
+  const list = beside || (shown in LISTS ? shown : '');
+  document.body.setAttribute('data-panes', list ? 'two' : 'one');
+  document.body.setAttribute('data-list', list);
+  $('#pick').hidden = !WIDE.matches || !(shown in LISTS);
+
   let onTab = false;
   for (const tab of $$('.tab')) {
-    const active = tab.getAttribute('data-tab') === path;
-    tab.classList.toggle('active', active);
-    onTab = onTab || active;
+    const here = tab.getAttribute('data-tab');
+    // The list beside a page is where you are, so its tab is lit as well.
+    tab.classList.toggle('active', here === path || (!!beside && here === '/' + beside));
+    onTab = onTab || here === path;
   }
   $('#back').hidden = onTab;
 
+  const today = todayKey();
+  $('#today-count').textContent = dueToday(today).length + seedsDue(today).length || '';
+
+  if (beside) {
+    LISTS[beside](follow);
+    markOpen(beside, follow);
+  }
+}
+
+/** A page's own title, for the pages that have one: see `.pane-title`. */
+function paneTitle(view, title) {
+  const node = $('#view-' + view + ' .pane-title');
+  if (node) node.textContent = title;
+}
+
+/* Which box scrolls depends on the width, and setting the ones that do not
+   scroll costs nothing. */
+function toTop(view) {
   $('main').scrollTop = 0;
+  $('#view-' + view).scrollTop = 0;
+  if (view === 'catalog') $('#cat-results').scrollTop = 0;
+}
+
+/** Mark the row of a list whose page is open beside it, and find it if asked. */
+function markOpen(list, follow) {
+  const open = '#' + route().replace(/\/edit$/, '');
+  for (const a of $$('#view-' + list + ' .list a')) {
+    if (a.getAttribute('href') !== open) {
+      a.removeAttribute('aria-current');
+      continue;
+    }
+    a.setAttribute('aria-current', 'true');
+    if (follow) a.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+/** The id in a route like `/p/<id>` or `/p/<id>/edit`, or ''. */
+function openId(prefix) {
+  const path = route();
+  return path.startsWith(prefix) ? path.slice(prefix.length).split('/')[0] : '';
+}
+
+/** Redraw a list that has turned a page, whether or not it is the page itself. */
+function turned(list) {
+  LISTS[list](false);
+  markOpen(list, false);
+  toTop(list);
 }
 
 /**
@@ -59,14 +158,16 @@ function replaceRoute(hash) {
 /** Re-render after a background change, without clobbering a half-typed form. */
 function refresh() {
   const path = route();
-  if (path === '/new' || path === '/s/new' || path === '/seed/new') return;
-  if (/\/(edit|pot)$/.test(path)) return;
-  if (/^\/s\/from\/-?\d+$/.test(path)) return;  // a form half filled from the catalogue
+  // Where the page itself is left alone, `layOut` still brings the list beside
+  // it and the count on the Today tab up to date.
+  if (path === '/new' || path === '/s/new' || path === '/seed/new') return layOut();
+  if (/\/(edit|pot)$/.test(path)) return layOut();
+  if (/^\/s\/from\/-?\d+$/.test(path)) return layOut();  // a form half filled from the catalogue
   // The catalogue is not made of plants. Nothing a sync brings back can change
   // what is on screen there, and re-rendering it would re-run the search over
   // the network: a second round trip for the same answer, landing under
   // whatever was being read at the time.
-  if (path === '/catalog' || /^\/c\/-?\d+$/.test(path)) return;
+  if (path === '/catalog' || /^\/c\/-?\d+$/.test(path)) return layOut();
   render();
 }
 
@@ -182,6 +283,21 @@ function drawPager(node, pages, page, go) {
 }
 
 /**
+ * "Inside · Every 9 days · Due today", with the schedule in a span of its own:
+ * the list pane of a wide screen has no room for all three and leaves it out.
+ * The dot after a part belongs to that part, so it goes when the part does.
+ */
+function fillSub(node, before, schedule, after) {
+  node.textContent = [before, after].filter(Boolean).join(' · ');
+  if (!schedule) return;
+
+  const span = document.createElement('span');
+  span.className = 'sched';
+  span.textContent = schedule + (after ? ' · ' : '');
+  node.replaceChildren(before ? before + ' · ' : '', span, after);
+}
+
+/**
  * One row: a link to the plant, plus (on today's list) a button to tick it off
  * without opening it.
  */
@@ -198,6 +314,12 @@ function plantRow(plant, today, withTick) {
     thumb.alt = '';
     thumb.loading = 'lazy';
     a.appendChild(thumb);
+  } else {
+    // Drawn only on a wide screen, where the rows are close enough together
+    // for a name without a photo to look out of line.
+    const blank = document.createElement('span');
+    blank.className = 'thumb none';
+    a.appendChild(blank);
   }
 
   const text = document.createElement('div');
@@ -209,14 +331,13 @@ function plantRow(plant, today, withTick) {
   text.appendChild(name);
 
   const status = waterStatus(plant, today);
-  const rest = withTick ? statusText(plant, today)
-                        : [scheduleText(plant), statusText(plant, today)]
-                            .filter(Boolean).join(' · ') || plant.water || '';
-  const detail = [placeText(plant), rest].filter(Boolean).join(' · ');
-  if (detail) {
+  const schedule = withTick ? '' : scheduleText(plant);
+  const standing = statusText(plant, today);
+  const rest = standing || (withTick || schedule ? '' : plant.water || '');
+  if (placeText(plant) || schedule || rest) {
     const sub = document.createElement('div');
     sub.className = 'sub' + (status.late > 0 ? ' late' : '');
-    sub.textContent = detail;
+    fillSub(sub, placeText(plant), schedule, rest);
     text.appendChild(sub);
   }
 
@@ -350,9 +471,8 @@ function groupRow(item, today) {
   const count = item.members.length + ' plants';
   const sub = document.createElement('div');
   sub.className = 'sub' + (waterStatus(item.lead, today).late > 0 ? ' late' : '');
-  sub.textContent = [count, agreed(placeText),
-                     agreed(scheduleText), statusText(item.lead, today)]
-                      .filter(Boolean).join(' · ');
+  fillSub(sub, [count, agreed(placeText)].filter(Boolean).join(' · '),
+          agreed(scheduleText), statusText(item.lead, today));
   text.appendChild(sub);
 
   head.appendChild(text);
@@ -408,8 +528,76 @@ function renderToday() {
   // Nothing sown and nothing growing is the only genuinely empty day.
   $('#no-plants').hidden = hasPlants || hasSown;
 
+  drawWeek(today);
+  drawComing(today);
+
   const total = due.length + seeds.length;
   show('list', total ? `Today (${total})` : 'Today');
+}
+
+/* How many days the week beside Today looks ahead: with today, seven. */
+const WEEK_AHEAD = 6;
+
+/**
+ * The days to come, a column each: what will want water, and what the packets
+ * say should be up. Plants of one kind share a line, as on All plants, because
+ * three basils on every other day would be most of the week.
+ */
+function drawWeek(today) {
+  const all = live();
+  const box = $('#week-days');
+  box.textContent = '';
+  $('#week').hidden = !all.length;
+  $('#today-date').textContent = parseKey(today).toLocaleDateString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric'
+  });
+
+  const days = new Map();
+  for (let i = 1; i <= WEEK_AHEAD; i++) days.set(addDays(today, i), []);
+  for (const plant of all) {
+    for (const key of daysAhead(plant, today, WEEK_AHEAD)) days.get(key).push(plant);
+  }
+
+  const line = (href, text, className) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.className = className;
+    a.textContent = text;
+    return a;
+  };
+
+  for (const [key, due] of days) {
+    const col = document.createElement('div');
+    col.className = 'day';
+
+    const head = document.createElement('h3');
+    const date = document.createElement('b');
+    date.textContent = parseKey(key).getDate();
+    head.appendChild(date);
+    head.appendChild(document.createTextNode(
+      ' ' + parseKey(key).toLocaleDateString(undefined, { weekday: 'short' })));
+    col.appendChild(head);
+
+    for (const item of groupItems(due, today).sort(byName)) {
+      col.appendChild(item.plant
+        ? line('#/p/' + encodeURIComponent(item.plant.id), item.name, 'water')
+        : line('#/s/' + encodeURIComponent(item.id),
+               item.name + ', ' + item.members.length + ' plants', 'water'));
+    }
+    const seeds = liveSowings().filter((s) => tally(s).trying > 0 && expectedKey(s) === key);
+    for (const sowing of seeds) {
+      const parent = sowingSpecies(sowing);
+      col.appendChild(line('#/seed/' + encodeURIComponent(sowing.id),
+                           ((parent && parent.knownAs) || sowingName(sowing)) + ' seeds', 'seed'));
+    }
+
+    if (!due.length && !seeds.length) {
+      const none = document.createElement('p');
+      none.textContent = 'Nothing';
+      col.appendChild(none);
+    }
+    box.appendChild(col);
+  }
 }
 
 /* Which page of the list is on screen. Kept here rather than in the route so
@@ -419,12 +607,27 @@ function renderToday() {
 let plantsPage = 0;
 
 function renderAll() {
+  show('all', drawAll());
+}
+
+/** Draws the list and returns its title. `follow` turns to the open plant. */
+function drawAll(follow) {
   const today = todayKey();
   const plants = live().sort(byName);
   // What is paged is rows rather than plants: a species of five is one of the
   // twenty, open or shut.
   const items = groupItems(plants, today).sort(byName);
   const pages = pageCount(items.length);
+
+  // Opened from somewhere other than this list — Today, a species — the plant
+  // may be on another page of it, or inside a group that is shut.
+  const id = follow ? openId('/p/') : '';
+  const at = !id ? -1 : items.findIndex((item) =>
+    (item.members || [item.plant]).some((plant) => plant.id === id));
+  if (at !== -1) {
+    plantsPage = Math.floor(at / PAGE_SIZE);
+    if (items[at].members) openGroups.add(items[at].id);
+  }
   plantsPage = clampPage(plantsPage, pages);
 
   const ul = $('#plant-list');
@@ -435,12 +638,14 @@ function renderAll() {
 
   drawPager($('#plant-pager'), pages, plantsPage, (n) => {
     plantsPage = n;
-    renderAll();          // `show` inside it puts the new page at the top
+    turned('all');
   });
 
   // The count is the whole list, not the page: it answers "how many plants do
   // I have", which is not a question about where you are standing in them.
-  show('all', `All plants (${plants.length})`);
+  const title = `All plants (${plants.length})`;
+  paneTitle('all', title);
+  return title;
 }
 
 /* ---------- detail ---------- */
@@ -530,8 +735,9 @@ function renderDetail(id) {
     p.deletedAt = new Date().toISOString();
     p.updatedAt = p.deletedAt;
     commit();
-    // Back must not return to the plant that was just deleted
-    replaceRoute('#/');
+    // Back must not return to the plant that was just deleted. With the list
+    // beside it, that list is where you still are.
+    replaceRoute(WIDE.matches ? '#/all' : '#/');
   };
 
   show('detail', p.name);

@@ -285,6 +285,11 @@ function drawCatalogControls(filters) {
 
 let catalogTimer = null;
 let catalogRun = 0;              // replies from an older keystroke are dropped
+/* And the same for one entry being read, counted apart: on a wide screen the
+   search and the entry are on screen together, and sharing a counter would
+   have whichever was asked for second throw the other's answer away. */
+let entryRun = 0;
+let catalogDrawn = false;        // the list holds an answer, or is waiting for one
 /* Which page of the results is on screen. Unlike the two lists in the browser
    this one is the server's idea of a page — it holds the rows and decides how
    many make one — so this is only ever a number to ask it for, and what comes
@@ -413,8 +418,8 @@ async function askCatalog() {
   }
   catalogAsked = answer.unmatched;
   catalogPage = 0;
-  // Not from another page: a search there would cancel an entry still loading.
-  // The form is set, and coming back to the catalogue searches with it.
+  // Not from another page: the form is set, and coming back to the catalogue
+  // searches with it.
   if (!$('#view-catalog').hidden) queueCatalogSearch(0);
 }
 
@@ -490,12 +495,12 @@ function drawCatalog(doc, filters) {
   catalogPage = doc.page || 0;
   const pages = Math.max(1, Math.ceil(doc.total / (doc.limit || shown || 1)));
   drawPager($('#cat-pager'), pages, catalogPage, (n) => {
-    // A new page starts at its first row. The two lists in the browser get
-    // this from `show`, which this one never calls — nothing about the view
-    // changes here except the rows in it.
-    $('main').scrollTop = 0;
+    // A new page starts at its first row.
+    toTop('catalog');
     runCatalogSearch(n);
   });
+  catalogDrawn = true;
+  markOpen('catalog', false);
 
   const empty = $('#cat-empty');
   empty.hidden = shown > 0;
@@ -512,6 +517,7 @@ function drawCatalog(doc, filters) {
 }
 
 function drawCatalogProblem(err) {
+  catalogDrawn = false;
   $('#cat-list').textContent = '';
   $('#cat-count').hidden = true;
   $('#cat-count').textContent = '';
@@ -596,7 +602,21 @@ function renderCatalog() {
   // land on the search that found it, not on a blank form — and on the page of
   // it you were reading, which is what the second argument carries.
   queueCatalogSearch(0, catalogPage);
+  entryRun++;                    // an entry still loading is no longer wanted
   show('catalog', 'Catalogue');
+}
+
+/**
+ * The search beside an open entry. It is left as it stands, because moving
+ * from one entry to the next has not changed what was asked for, and is run
+ * only where there is nothing to leave: an entry opened from a species, or
+ * from an address typed in.
+ */
+function drawCatalogBeside() {
+  paneTitle('catalog', 'Catalogue');
+  if (catalogDrawn) return;
+  catalogDrawn = true;
+  queueCatalogSearch(0, catalogPage);
 }
 
 /* ---------- one entry ---------- */
@@ -613,17 +633,17 @@ async function renderCatalogEntry(pageId) {
 
   $('#c-add').textContent = 'Add as a species';
 
-  const mine = ++catalogRun;
+  const mine = ++entryRun;
   let entry;
   try {
     entry = await catalogRequest('/' + encodeURIComponent(pageId));
   } catch (e) {
-    if (mine !== catalogRun) return;
+    if (mine !== entryRun) return;
     $('#c-title').textContent = 'Cannot open this entry';
     $('#c-binomial').textContent = e.message + '.';
     return;
   }
-  if (mine !== catalogRun) return;
+  if (mine !== entryRun) return;
 
   // Its photos across the page, at the 320 px they were cut for this rather
   // than the 160 px thumbnail the list shows.

@@ -6,6 +6,9 @@
    The server merges whatever we send with whatever it already has, so there
    are no conflicts to resolve here and no revision to keep track of: send the
    local list, adopt the list that comes back.
+
+   What does need care is the time in between. The list goes on being edited
+   while a reply is on its way, and that reply knows nothing about it.
    ========================================================================= */
 
 /** Union of two lists by id; the most recently updated copy of each wins. */
@@ -58,11 +61,32 @@ async function request(method, payload) {
   return doc;
 }
 
+/**
+ * Take the server's list as ours, keeping the objects we already had.
+ *
+ * An open form holds the record it is editing, and a photo on its way up the
+ * plant it is of. Swapping in the server's copies would leave both of them
+ * writing to a record that is no longer in any list.
+ */
+function adopt(mine, theirs) {
+  const held = new Map(mine.map((record) => [record.id, record]));
+  return theirs.map((record) => {
+    const own = held.get(record.id);
+    if (!own || own === record) return record;
+    for (const key of Object.keys(own)) {
+      if (!(key in record)) delete own[key];
+    }
+    return Object.assign(own, record);
+  });
+}
+
 let syncing = false;
+let edits = 0;                   // how many times `commit` has run
 
 async function sync(quiet) {
-  if (syncing) return;
+  if (syncing) return;           // whatever is new goes in the next one, below
   syncing = true;
+  let sent = edits;              // the edits the server has been told about
   if (!quiet) setStatus('Syncing…', false, true);
 
   try {
@@ -71,6 +95,7 @@ async function sync(quiet) {
       doc = await request('PUT', { plants: plants, species: species, sowings: sowings });
     } else {
       doc = await request('GET');
+      sent = edits;              // the merge below takes in any made meanwhile
       // Nothing of ours is missing in the usual case; push only if it is.
       const mergedPlants = merge(plants, doc.plants);
       const mergedSpecies = merge(species, remoteList(doc, 'species'));
@@ -83,13 +108,19 @@ async function sync(quiet) {
       }
     }
 
-    plants = doc.plants;
-    species = remoteList(doc, 'species');
-    sowings = remoteList(doc, 'sowings');
+    // Ticking down Today's list is an edit every half second, and on a slow
+    // connection several land before the first is answered. The reply is older
+    // than those, so it is merged with them rather than put in their place, and
+    // they stay marked as unsent until a sync has carried them.
+    const missed = edits !== sent;
+    const take = (mine, theirs) => adopt(mine, missed ? merge(mine, theirs) : theirs);
+    plants = take(plants, doc.plants);
+    species = take(species, remoteList(doc, 'species'));
+    sowings = take(sowings, remoteList(doc, 'sowings'));
     indexSpecies();
     persist();
-    dirty = false;
-    write(K_DIRTY, false);
+    dirty = missed;
+    write(K_DIRTY, dirty);
     lastSync = new Date();
     lastError = '';
     refresh();
@@ -100,6 +131,10 @@ async function sync(quiet) {
   } finally {
     syncing = false;
     if (route() === '/settings') renderSettings();
+    // Their own turn: `commit` asked for a sync and was turned away, because
+    // this one was running. Failed or not, or an edit made while the server
+    // was timing out would be the only kind that is never tried.
+    if (edits !== sent) sync(true);
   }
 }
 
@@ -107,6 +142,7 @@ async function sync(quiet) {
 function commit() {
   indexSpecies();
   persist();
+  edits++;
   dirty = true;
   write(K_DIRTY, true);
   refresh();

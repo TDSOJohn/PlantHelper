@@ -28,6 +28,10 @@
 
   <!-- ---------- today ---------- -->
   <section id="view-list" class="view">
+    <!-- Every page's title is in the top bar on a phone. On a wide screen there
+         is no top bar, because two pages can be open at once and each needs a
+         title of its own: these are those, and they show nowhere else. -->
+    <div class="pane-head"><h1 class="pane-title"></h1><span id="today-date"></span></div>
     <h2 id="today-heading" class="section">Water today</h2>
     <ul id="today-list" class="list"></ul>
     <p id="today-empty" class="resting" hidden>Nothing to water today.</p>
@@ -40,6 +44,17 @@
     <ul id="today-seeds" class="list"></ul>
     <p id="today-seeds-empty" class="resting" hidden>Nothing due to come up today.</p>
 
+    <!-- The rest of the week, and every tray still going. Only where there is
+         room beside the list; a phone keeps the two groups above. -->
+    <section id="week" class="wide-only" hidden>
+      <h2 class="section">The next six days</h2>
+      <div id="week-days" class="week"></div>
+    </section>
+    <section id="coming" class="wide-only" hidden>
+      <h2 class="section">Seeds coming up</h2>
+      <div id="coming-list" class="coming"></div>
+    </section>
+
     <p id="no-plants" class="empty" hidden>No plants yet.<br><span>Add your first one from <b>Plants</b>.</span></p>
   </section>
 
@@ -50,6 +65,7 @@
        was the only item that acted rather than navigated. -->
   <section id="view-all" class="view" hidden>
     <div class="row leading">
+      <h1 class="pane-title"></h1>
       <a class="btn primary" href="#/new">Add a plant</a>
     </div>
     <ul id="plant-list" class="list"></ul>
@@ -62,6 +78,7 @@
   <section id="view-detail" class="view" hidden>
     <div class="detail">
       <img id="d-photo" class="photo" alt="" hidden>
+      <div class="no-photo wide-only"></div>
       <h2 id="d-name"></h2>
 
       <!-- The short facts share one card: seven bordered blocks in a column
@@ -108,25 +125,27 @@
         </div>
       </div>
 
-      <div class="field">
-        <span class="label">Watering notes</span>
-        <p id="d-water" class="value"></p>
-      </div>
-      <div class="field">
-        <span class="label">Notes</span>
-        <p id="d-notes" class="value"></p>
+      <div class="notes">
+        <div class="field">
+          <span class="label">Watering notes</span>
+          <p id="d-water" class="value"></p>
+        </div>
+        <div class="field">
+          <span class="label">Notes</span>
+          <p id="d-notes" class="value"></p>
+        </div>
       </div>
       <p id="d-meta" class="meta"></p>
 
-      <div class="row">
+      <div class="row do-water">
         <button id="d-watered" class="btn primary">Mark as watered</button>
       </div>
-      <div class="row">
+      <div class="row do-photo">
         <button id="d-photo-add" class="btn">Add photo</button>
         <button id="d-photo-remove" class="btn" hidden>Remove photo</button>
         <input id="d-photo-file" type="file" accept="image/*" hidden>
       </div>
-      <div class="row">
+      <div class="row do-edit">
         <a id="d-edit" class="btn" href="#">Edit</a>
         <button id="d-delete" class="btn danger">Delete</button>
       </div>
@@ -135,6 +154,7 @@
 
   <!-- ---------- add / edit ---------- -->
   <section id="view-edit" class="view" hidden>
+    <h1 class="pane-title"></h1>
     <form id="form" class="form" novalidate>
       <label for="f-name">Name</label>
       <input id="f-name" name="name" type="text" required maxlength="80"
@@ -272,6 +292,7 @@
   <!-- ---------- species ---------- -->
   <section id="view-species" class="view" hidden>
     <div class="row leading">
+      <h1 class="pane-title"></h1>
       <a class="btn primary" href="#/s/new">Add a species</a>
     </div>
     <ul id="species-list" class="list"></ul>
@@ -371,6 +392,7 @@
        this is the one read-only page with no back arrow. -->
   <section id="view-catalog" class="view" hidden>
     <form id="cat-form" class="form" novalidate>
+      <h1 class="pane-title"></h1>
       <label for="cat-q">Name</label>
       <input id="cat-q" type="search" maxlength="80" autocomplete="off"
              autocapitalize="none" autocorrect="off" spellcheck="false"
@@ -514,12 +536,14 @@
       </div>
     </form>
 
+    <div id="cat-results">
     <p id="cat-count" class="hint" hidden></p>
     <ul id="cat-list" class="list"></ul>
     <!-- The one pager whose pages are the server's: a search can run to
          hundreds of them, and each one is a request to the Pi. -->
     <nav id="cat-pager" class="pager" aria-label="Pages of results" hidden></nav>
     <p id="cat-empty" class="empty" hidden></p>
+    </div>
   </section>
 
   <!-- ---------- one catalogue entry ---------- -->
@@ -618,6 +642,7 @@
 
   <!-- ---------- add / edit a species ---------- -->
   <section id="view-species-edit" class="view" hidden>
+    <h1 class="pane-title"></h1>
     <form id="sp-form" class="form" novalidate>
       <label for="sp-name">Species</label>
       <input id="sp-name" name="sp-name" type="text" required maxlength="80"
@@ -818,6 +843,7 @@
        status, and the percentages below are per seed, not per batch. -->
   <section id="view-seeds" class="view" hidden>
     <div class="row leading">
+      <h1 class="pane-title"></h1>
       <a class="btn primary" href="#/seed/new">Sow seeds</a>
     </div>
 
@@ -910,6 +936,7 @@
 
   <!-- ---------- sow / edit a sowing ---------- -->
   <section id="view-seed-edit" class="view" hidden>
+    <h1 class="pane-title"></h1>
     <form id="seed-form" class="form" novalidate>
       <label for="q-f-species">Species</label>
       <input id="q-f-species" type="text" maxlength="80"
@@ -952,6 +979,7 @@
   </section>
 
   <section id="view-settings" class="view" hidden>
+    <h1 class="pane-title"></h1>
     <div class="form">
       <h2>Server</h2>
       <p class="hint" id="s-server"></p>
@@ -987,12 +1015,16 @@
     </div>
   </section>
 
+  <!-- A wide screen, on a list with nothing opened from it yet. -->
+  <p id="pick" class="empty" hidden>Pick one from the list to see it here.</p>
+
 </main>
 
 <nav class="tabs" aria-label="Main">
   <a class="tab" href="#/" data-tab="/">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3 3.7 5 6.5 5 8.7a5 5 0 0 1-10 0c0-2.2 2-5 5-8.7z"/></svg>
     <span>Today</span>
+    <span id="today-count" class="count wide-only"></span>
   </a>
   <a class="tab" href="#/all" data-tab="/all">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h2M9 6.5h11M4 12h2M9 12h11M4 17.5h2M9 17.5h11"/></svg>

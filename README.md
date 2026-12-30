@@ -88,6 +88,34 @@ day's germinations, and a day that fills two pages is a day you want to see the
 whole of; the sowings list is the sowings you have going, which is a number
 that stays small on its own.
 
+## On a wide screen
+
+From 1000 px across, the app stops being a phone in the middle of a monitor.
+The tab bar stands up at the left, and a list stays where it is while what was
+opened from it is read beside it: **Plants**, **Species**, **Seeds** and the
+**Catalogue** all work this way, forms included. The row that is open is marked
+in the list. Open a plant from somewhere else, from **Today** or from its
+species, and the list turns to the page it is on and opens the group it is in.
+There is no back arrow, because the list it would lead back to has not gone
+anywhere.
+
+Turning a page of a list, or searching the catalogue again, leaves what is open
+alone. From 1280 px the catalogue's filters get a column of their own and stop
+folding away, so a search, its results and an entry are all in view at once.
+
+**Today** gets the rest of the week. Beside what needs water now are the next
+six days, each with what will want it, and under them every tray of seeds still
+going rather than only the ones that are due. The week supposes today's list
+gets done and every plant is watered on its day from then on, so a basil on
+every other day appears three times; a plant watered late moves everything
+after it, and the week is worked out again from there. Plants of one kind due
+on the same day share a line, which opens the species.
+
+Below 1000 px nothing changed. The whole of the wide layout is one block at the
+foot of `styles.css`, and the part CSS cannot do, having the list drawn at all
+while a plant is open, is `show` and `layOut` in `views.js`. The width is
+written in both places and has to agree.
+
 ## Name and species
 
 The **name** is whatever you actually call the plant — *Basil*, *the big one in
@@ -1095,6 +1123,12 @@ The browser keeps a copy in `localStorage`. That is only a cache: it lets the
 app keep working while the Pi reboots or Wi-Fi drops, and any edit made
 meanwhile is flagged and pushed on the next sync (on launch, when the tab
 becomes visible, or when the network returns).
+
+Only one sync runs at a time, and the list goes on being edited while it does.
+An edit made before the answer is back is merged with that answer rather than
+replaced by it, stays marked as unsent, and gets a sync of its own as soon as
+the running one is done. Until 2026-12-30 the answer simply won: ticking
+several plants off quickly against a slow server brought some of them back.
 
 The catalogue routes are the exception to all of the above: read-only,
 never cached on the phone, and answered straight from the SQLite file (`ask`

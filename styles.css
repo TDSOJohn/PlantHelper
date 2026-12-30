@@ -7,6 +7,7 @@
   --accent: #2f6f4e;
   --accent-ink: #ffffff;
   --danger: #a63d33;
+  --tint: #e4eee7;
   --radius: 14px;
   --pad: 16px;
 }
@@ -21,6 +22,7 @@
     --accent: #5fb287;
     --accent-ink: #0e1412;
     --danger: #e08379;
+    --tint: #24342d;
   }
 }
 
@@ -684,8 +686,8 @@ input.invalid { border-color: var(--danger); }
    stretching across the panel, exactly as `.inline input` above. */
 .filters {
   display: grid;
-  /* Two columns wherever 19em of them fit and one otherwise, which on the
-     720px the app is capped at means two on a laptop and one on a phone.
+  /* Two columns wherever 19em of them fit and one otherwise: two on a small
+     tablet, one on a phone and in the column a wide screen gives them.
      The min() is what stops a column narrower than its own minimum from
      pushing the panel out sideways. */
   grid-template-columns: repeat(auto-fit, minmax(min(19em, 100%), 1fr));
@@ -861,4 +863,311 @@ input.invalid { border-color: var(--danger); }
   text-align: center;
   color: var(--ink-dim);
   font-size: 14px;
+}
+
+/* =========================================================================
+   A wide screen
+
+   Everything above is the phone, and stays the whole story below 1000px. From
+   there the tab bar stands up at the left, and a list keeps its place while
+   what was opened from it is read beside it. Which views are on screen is
+   decided in views.js (WIDE, which has to say the same 1000px); where they go
+   is decided here.
+
+   These rules come last because most of them undo something above at the same
+   specificity.
+   ========================================================================= */
+
+/* Titles and blocks that only the wide layout has room or need for. */
+.pane-title, .pane-head, .wide-only, .thumb.none { display: none; }
+
+@media (min-width: 1000px) {
+  body {
+    display: grid;
+    grid-template-columns: 208px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    font-size: 15px;
+  }
+
+  .wide-only { display: block; }
+  .topbar { display: none; }
+  .status { grid-column: 2; grid-row: 1; }
+
+  /* ---------- the tab bar, standing up ---------- */
+  .tabs {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    flex-direction: column;
+    gap: 4px;
+    padding: 20px 14px;
+    overflow-y: auto;
+    border-top: 0;
+    border-right: 1px solid var(--line);
+  }
+  .tabs::before {
+    content: 'Plants';
+    padding: 4px 12px 16px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .tab {
+    flex: none;
+    flex-direction: row;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+  .tab svg { flex: none; width: 22px; height: 22px; }
+  .tab.active { background: var(--tint); }
+  .tab:last-child { margin-top: auto; }
+  .tab .count { margin-left: auto; font-size: 13px; }
+
+  /* ---------- the panes ----------
+     <main> stops being the scroller and hands that to each view in it, so a
+     long list and a long page move apart. */
+  main {
+    grid-column: 2;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    max-width: none;
+    overflow: hidden;
+  }
+  body[data-panes="two"] main { grid-template-columns: 320px minmax(0, 1fr); }
+  .view {
+    min-width: 0;
+    padding: 24px 32px 32px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    touch-action: manipulation;      /* as on <main>, now that these scroll */
+  }
+  #pick { align-self: center; margin: 0; padding: 32px; }
+
+  .pane-title {
+    display: block;
+    margin: 0 0 20px;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+  .form, .doc { max-width: 640px; }
+
+  /* A button is as wide as what it says. Stretched is for thumbs. */
+  .btn { flex: 0 0 auto; min-height: 42px; padding: 9px 16px; border-radius: 12px; }
+
+  /* ---------- the list pane ---------- */
+  :is(#view-all, #view-species, #view-seeds, #view-catalog) {
+    padding: 20px 12px;
+    background: var(--card);
+    border-right: 1px solid var(--line);
+  }
+  :is(#view-all, #view-species, #view-seeds, #view-catalog) .pane-title { margin: 0; font-size: 20px; }
+  .row.leading {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 12px;
+    padding: 0 12px;
+  }
+  .row.leading .btn { padding: 9px 13px; }
+
+  /* Rows close up: the card round each one is what a thumb needs to aim at. */
+  :is(#view-all, #view-species, #view-seeds, #view-catalog) .list li { margin: 0; gap: 0; }
+  :is(#view-all, #view-species, #view-seeds, #view-catalog) .list :is(a, .fold) {
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    line-height: 1.35;
+  }
+  .list .sub { margin-top: 0; font-size: 13px; }
+  .list .thumb { width: 38px; height: 38px; border-radius: 9px; }
+  .list .twist { width: 38px; text-align: center; }
+  #view-seeds .section, #seeds-stats, #cat-count { margin-left: 12px; margin-right: 12px; }
+  :is(#view-all, #view-species, #view-seeds, #view-catalog) .list a[aria-current] { background: var(--tint); }
+  /* The pane is narrow and the plant's own page says it. What must survive the
+     ellipsis is whether it is late. */
+  #view-all .sched { display: none; }
+
+  /* Where a photo would be. The sprout is the Species tab's, in a green that
+     holds up on the tint in both schemes. */
+  .thumb.none, .no-photo {
+    background: var(--tint) center / 20px no-repeat
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237fa08d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5v-8m0 0c0-3 2-5.5 5-6.5 .5 3.5-1.5 6-5 6.5zm0 0C12 9.8 10 7.6 7 6.9c-.4 3 1.4 5.2 5 5.6z'/%3E%3C/svg%3E");
+  }
+  .thumb.none { display: block; }
+  .no-photo { display: none; aspect-ratio: 1 / 1; border-radius: var(--radius); background-size: 64px; }
+
+  /* ---------- what was opened ---------- */
+  .detail { max-width: 1000px; }
+  .detail > h2 { font-weight: 600; }
+  #view-seed-detail .detail { max-width: 640px; }
+
+  /* A catalogue entry reads top to bottom in its pane, with the way into your
+     own species straight under the name rather than after the article. */
+  #view-catalog-detail { padding: 24px; }
+  #view-catalog-detail .detail { display: flex; flex-direction: column; }
+  #view-catalog-detail .detail > * { order: 2; }
+  #view-catalog-detail .hero, #view-catalog-detail #c-binomial,
+  #view-catalog-detail .row { order: 1; }
+  #view-catalog-detail .row { margin: 0 0 20px; }
+
+  /* ---------- Today ---------- */
+  .pane-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+  .pane-head .pane-title { margin: 0; }
+  #today-date { color: var(--ink-dim); }
+
+  /* Every tray going, due or not, stands in for the ones that are due. */
+  #today-seeds-heading, #today-seeds, #today-seeds-empty { display: none; }
+  #view-list .list .thumb { width: 46px; height: 46px; border-radius: 10px; }
+  #view-list .list a { padding: 9px 12px; }
+  #week, #coming { margin-top: 24px; }
+
+  .week { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .day {
+    min-width: 0;
+    padding: 10px 12px 6px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .day h3 { margin: 0 0 8px; color: var(--ink-dim); font-size: 13px; font-weight: 600; }
+  .day h3 b { color: var(--ink); font-size: 20px; }
+  .day a {
+    display: block;
+    padding: 9px 0;
+    border-top: 1px solid var(--line);
+    color: inherit;
+    text-decoration: none;
+  }
+  .day a.seed { color: var(--ink-dim); font-style: italic; }
+  .day p { margin: 0; padding: 9px 0; border-top: 1px solid var(--line); color: var(--ink-dim); }
+
+  .coming {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 12px;
+  }
+  .coming a {
+    padding: 14px 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: inherit;
+    text-decoration: none;
+  }
+  .coming .who { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+  .coming .n { flex: none; color: var(--ink-dim); font-size: 14px; font-weight: 400; }
+  .coming .n.due { color: var(--accent); font-weight: 600; }
+  .coming .n.late { color: var(--danger); font-weight: 600; }
+  .coming .split { margin: 0; color: var(--ink-dim); font-size: 14px; }
+}
+
+@media (min-width: 1000px) and (hover: hover) {
+  .tab:not(.active):hover,
+  :is(#view-all, #view-species, #view-seeds, #view-catalog) .list :is(a, .fold):not([aria-current]):hover { background: var(--bg); }
+  .tab:not(.active):hover { background: var(--card); }
+  .day a:hover { color: var(--accent); }
+  .coming a:hover, #view-list .list a:hover { border-color: var(--accent); }
+}
+
+/* ---------- wider still ----------
+   A laptop's full width: the catalogue's filters get a column of their own and
+   stop folding away, the week moves up beside today's list, and a plant or a
+   species stands its photo next to its figures. Below it the pane beside the
+   list is no wider than a phone, and reads as one. */
+@media (min-width: 1280px) {
+  body[data-panes="two"] main { grid-template-columns: 340px minmax(0, 1fr); }
+
+  /* The heading's row is a fixed height because the week spans it: on a short
+     day the week is the taller of the two, and an auto row would take a share
+     of the difference and push the list away from its own heading. */
+  #view-list {
+    display: grid;
+    grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+    grid-template-rows: auto 30px;
+    column-gap: 32px;
+    align-content: start;
+  }
+  #view-list > * { grid-column: 1; }
+  #view-list > .pane-head, #view-list > #coming, #view-list > #no-plants { grid-column: 1 / -1; }
+  /* Spans the heading, the list and the line that stands in for an empty one. */
+  #view-list > #week { grid-column: 2; grid-row: 2 / span 3; margin: 0; display: flex; flex-direction: column; }
+  #view-list > #today-heading { grid-row: 2; }
+  #view-list > #today-list { grid-row: 3; }
+  #view-list > #today-empty { grid-row: 3 / span 2; margin: 0; display: grid; place-content: center; }
+  #view-list > #coming { grid-row: 5; }
+  .week { flex: 1; }
+
+  body[data-list="catalog"] main { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+  #view-catalog {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0;
+    overflow: hidden;
+  }
+  #cat-form { padding: 24px 20px; overflow-y: auto; background: var(--bg); border-right: 1px solid var(--line); }
+  #cat-results { padding: 24px 12px; overflow-y: auto; }
+  #cat-results #cat-count { margin-top: 0; }
+
+  #cat-toggle { display: none; }
+  #cat-form .row { margin-top: 12px; }
+  /* Whatever the button last left it at: there is no button here to open it. */
+  #cat-filters[hidden] { display: grid !important; }
+  .filters { padding: 0; background: none; border: 0; }
+  .filter { flex-wrap: nowrap; }
+  .filter > span:first-child { flex-basis: 5.8em; font-size: 14px; }
+  .filter input { width: 3.1em; padding: 8px 4px; }
+  .ask { flex-wrap: wrap; }
+  .ask input { flex: 1 0 100%; }
+
+  /* A plant: the name and what you do to it on one line, then the photo and
+     the figures side by side, then the notes. The last of the three rows the
+     figures span takes the slack, or a short photo would have its button
+     pushed away from it. */
+  #view-detail .detail {
+    display: grid;
+    grid-template-columns: minmax(180px, 280px) minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 10px;
+    align-items: start;
+  }
+  #view-detail .detail > h2 { grid-column: 1 / 3; grid-row: 1; margin: 2px 0 22px; }
+  #view-detail .do-edit { grid-column: 3; grid-row: 1; margin: 0; }
+  #view-detail .do-water { grid-column: 4; grid-row: 1; margin: 0; }
+  #view-detail .photo { max-width: none; margin: 0; }
+  #view-detail .no-photo { display: block; }
+  #view-detail .photo:not([hidden]) + .no-photo { display: none; }
+  #view-detail .photo, #view-detail .no-photo { grid-column: 1; grid-row: 2; }
+  #view-detail .do-photo { grid-column: 1; grid-row: 3; margin: 12px 0 0; }
+  #view-detail .do-photo .btn { flex: 1 1 auto; padding: 9px 8px; }
+  #view-detail #d-meta { grid-column: 1; grid-row: 4; margin: 12px 0 0; }
+  #view-detail .facts { grid-column: 2 / -1; grid-row: 2 / 5; margin: 0 0 0 18px; }
+  #view-detail .notes {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 24px;
+  }
+
+  #view-species-detail .detail {
+    display: grid;
+    grid-template-columns: minmax(240px, 2fr) minmax(0, 3fr);
+    column-gap: 28px;
+    align-items: start;
+  }
+  #view-species-detail .detail > * { grid-column: 2; }
+  #view-species-detail .detail > .hero { grid-column: 1; grid-row: 1 / span 12; }
+  #view-species-detail .detail > .row { grid-row: 1; margin: 0 0 20px; }
+  #view-species-detail .detail > .hero:not(.has-photo) { grid-column: 1 / -1; grid-row: auto; }
+  #view-species-detail .detail > .hero:not(.has-photo) ~ * { grid-column: 1 / -1; grid-row: auto; }
 }

@@ -18,8 +18,15 @@ const followerCount = (record) => live().filter((p) => p.speciesId === record.id
 let speciesPage = 0;
 
 function renderSpecies() {
+  show('species', drawSpecies());
+}
+
+/** Draws the list and returns its title. `follow` turns to the open species. */
+function drawSpecies(follow) {
   const items = liveSpecies().slice().sort(byName);
   const pages = pageCount(items.length);
+  const at = follow ? items.findIndex((record) => record.id === openId('/s/')) : -1;
+  if (at !== -1) speciesPage = Math.floor(at / PAGE_SIZE);
   speciesPage = clampPage(speciesPage, pages);
 
   const ul = $('#species-list');
@@ -68,11 +75,13 @@ function renderSpecies() {
 
   drawPager($('#species-pager'), pages, speciesPage, (n) => {
     speciesPage = n;
-    renderSpecies();
+    turned('species');
   });
 
   $('#no-species').hidden = items.length > 0;
-  show('species', items.length ? `Species (${items.length})` : 'Species');
+  const title = items.length ? `Species (${items.length})` : 'Species';
+  paneTitle('species', title);
+  return title;
 }
 
 /**
@@ -425,17 +434,17 @@ function showCatalogLink(linked) {
  * rather than on a blank form.
  */
 async function renderSpeciesFromCatalog(pageId) {
-  const mine = ++catalogRun;
+  const mine = ++entryRun;
   let entry;
   try {
     entry = await catalogRequest('/' + encodeURIComponent(pageId));
   } catch (e) {
-    if (mine !== catalogRun) return;
+    if (mine !== entryRun) return;
     setStatus('Cannot read the catalogue — ' + e.message + '.', true, true);
     replaceRoute('#/c/' + encodeURIComponent(pageId));
     return;
   }
-  if (mine !== catalogRun) return;
+  if (mine !== entryRun) return;
 
   const existing = speciesForEntry(entry);
   renderSpeciesForm(existing ? existing.id : null, entry);

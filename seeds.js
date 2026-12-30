@@ -286,7 +286,52 @@ function sowingRow(sowing, today) {
   return li;
 }
 
+/**
+ * Every tray still going, soonest first, for the foot of Today on a wide
+ * screen: the row's words with the bar a sowing's own page draws under them.
+ */
+function drawComing(today) {
+  const open = liveSowings().filter((s) => tally(s).trying > 0).sort(sowOrder);
+  const box = $('#coming-list');
+  box.textContent = '';
+  $('#coming').hidden = !open.length;
+
+  for (const sowing of open) {
+    const a = document.createElement('a');
+    a.href = '#/seed/' + encodeURIComponent(sowing.id);
+
+    const who = document.createElement('div');
+    who.className = 'who';
+    const name = document.createElement('span');
+    name.textContent = sowingName(sowing);
+    who.appendChild(name);
+    const when = document.createElement('span');
+    when.className = 'n' + (sowingLate(sowing, today) > 0 ? ' late'
+      : sowingDue(sowing, today) ? ' due' : '');
+    when.textContent = expectedText(sowing, today);
+    who.appendChild(when);
+    a.appendChild(who);
+
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    renderBar(bar, tally(sowing));
+    a.appendChild(bar);
+
+    const split = document.createElement('p');
+    split.className = 'split';
+    fillSplit(split, tally(sowing));
+    a.appendChild(split);
+
+    box.appendChild(a);
+  }
+}
+
 function renderSeeds() {
+  show('seeds', drawSeeds());
+}
+
+/** Draws the list and returns its title. */
+function drawSeeds() {
   const today = todayKey();
   const all = liveSowings();
   const open = all.filter((s) => tally(s).trying > 0).sort(sowOrder);
@@ -321,7 +366,9 @@ function renderSeeds() {
     for (const group of stats) box.appendChild(tallyBlock(group, false));
   }
 
-  show('seeds', open.length ? `Seeds (${open.length})` : 'Seeds');
+  const title = open.length ? `Seeds (${open.length})` : 'Seeds';
+  paneTitle('seeds', title);
+  return title;
 }
 
 /* ---------- one sowing ---------- */

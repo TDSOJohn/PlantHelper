@@ -443,6 +443,36 @@ function dueToday(today) {
     });
 }
 
+/**
+ * The days after today, up to `n` of them, on which this plant will want
+ * water — supposing it is watered on each one, starting with today if it is
+ * due. A plant that is late counts from today for the same reason: the
+ * question is what the week looks like once today's list is done.
+ */
+function daysAhead(plant, today, n) {
+  const s = effectiveSchedule(plant);
+  if (!s) return [];
+  const keys = [];
+
+  if (s.type === 'interval') {
+    const every = Number(s.days) || 0;
+    if (every < 1) return [];
+    let key = nextDueKey(plant, today);
+    if (key === today) key = addDays(key, every);
+    for (; daysBetween(today, key) <= n; key = addDays(key, every)) keys.push(key);
+  }
+
+  if (s.type === 'weekly') {
+    const days = s.weekdays || [];
+    for (let i = 1; i <= n; i++) {
+      const key = addDays(today, i);
+      if (days.indexOf(parseKey(key).getDay()) !== -1) keys.push(key);
+    }
+  }
+
+  return keys;
+}
+
 /* ---------- status line ---------- */
 
 let statusTimer = null;
