@@ -58,8 +58,18 @@ $('#cat-form').onsubmit = (e) => {
   queueCatalogSearch(0);
 };
 
+// Enter in the box asks. Its own handler, because the form around it is the
+// name search's and has nothing to submit.
+$('#cat-ask-go').onclick = askCatalog;
+$('#cat-ask').onkeydown = (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  askCatalog();
+};
+
 $('#cat-clear').onclick = () => {
   $('#cat-form').reset();
+  forgetAsked();
   queueCatalogSearch(0);
 };
 

@@ -13,8 +13,10 @@ Serves the static page, one JSON endpoint and the plant photos:
     DELETE /api/photo/<id>
     GET    /photos/<id>.jpg
     GET    /api/catalog?q=&temp=&ph=&heightMin=&heightMax=&kind=&growthForm=
-                        &aquatic=&pfaf=&edible=&medicinal=&otherUses=&page=
+                        &aquatic=&drought=&pfaf=&edible=&medicinal=&otherUses=&page=
                               ->  the reference catalogue, one page at a time
+    GET    /api/catalog/ask?q=              ->  a request in plain words, as
+                                               filters for the search above
     GET    /api/catalog/<pageId>            ->  one entry in full
     GET    /api/catalog/<pageId>/thumb?v=   ->  its photo, a 160 px JPEG
                                                (no v: a redirect to the one with it)
@@ -31,6 +33,7 @@ Standard library only — nothing to install on the Pi beyond Python itself.
 """
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -50,6 +53,7 @@ PHOTO_FILE = re.compile(r"^/photos/([A-Za-z0-9_-]{1,64})\.jpg$")
 # carry a negative one instead — see `Catalog` below. A minus sign is part of
 # the key, so the route has to accept it or those entries cannot be opened.
 CATALOG_API = re.compile(r"^/api/catalog(?:/(-?[0-9]{1,12}))?$")
+CATALOG_ASK = "/api/catalog/ask"
 CATALOG_THUMB = re.compile(r"^/api/catalog/(-?[0-9]{1,12})/thumb$")
 CATALOG_PHOTO = re.compile(r"^/api/catalog/(-?[0-9]{1,12})/photo/([0-9]{1,3})$")
 
@@ -563,6 +567,10 @@ class Catalog:
         # marks are reached through USES, which can also ask the rating.
         if terms.get("aquatic"):
             where.append("aquatic = 1")
+        # Yes only, like the marks, though this column does know a no: "wants
+        # little water" is worth asking and "dies in a drought" is not.
+        if terms.get("drought"):
+            where.append("drought_tolerant = 1")
 
         for name, (flag, rating) in self.USES.items():
             asked = terms.get(name)
@@ -692,6 +700,7 @@ class Catalog:
                 # The browsing axis, and the only filter below whose own
                 # coverage is worth quoting back at an empty result.
                 "form": count("growth_form IS NOT NULL"),
+                "drought": count("drought_tolerant = 1"),
             }
             for name, column in self.FLAGS.items():
                 self._coverage[name] = count(column + " = 1")
@@ -871,7 +880,7 @@ def catalog_terms(query):
     # A flag is on or absent. Strict about the value rather than treating
     # anything non-empty as yes, because the page writes these itself and a
     # typo there should show up here rather than quietly filter the table.
-    for name in ("aquatic", "pfaf"):
+    for name in ("aquatic", "drought", "pfaf"):
         text = first(name)
         if not text or text == "0":
             continue
@@ -911,10 +920,164 @@ def catalog_terms(query):
     return terms, ""
 
 
+class Asker:
+    """Turns a request in plain words into catalogue filters.
+
+    One short call to a language model, made only when somebody taps Ask. The
+    model never sees the catalogue and never names a plant that would suit: it
+    fills in the filters the page already has, `catalog_terms` checks them like
+    anybody else's, and the ordinary search does the rest. So the worst a bad
+    answer can do is set a wrong filter, in a form where it can be seen.
+
+    Off unless PLANTS_LLM_URL is set, and then the page shows no Ask box. The
+    address is that of any OpenAI-style API, up to and including the /v1.
+    """
+
+    # The two ends of the same wait. The connection is quick or it is not
+    # coming (the machine is off); the answer may have to queue behind a chat,
+    # because the model serves one request at a time. Under the 60 s after
+    # which nginx, in front of one of the installs, gives up by itself.
+    CONNECT_WAIT = 5
+    ANSWER_WAIT = 50
+    MAX_QUESTION = 300
+
+    PROMPT = """\
+You turn a request for a plant, usually in Italian or English, into filters for a catalogue of 14,244 species. \
+Answer in JSON on a single line: a value for each filter the request calls for, null for all the others.
+
+name: the plant the request names, whatever else it says about it. Its botanical name, or the genus alone when any of \
+its species will do (basilico: Ocimum basilicum, una lavanda blu: Lavandula), without variety or cultivar. Of two \
+plants, the first; put the other in unmatched. If it names none, null: never suggest a plant yourself, and "similar \
+to" a plant does not name it. With a name, growthForm \
+stays null (put a word like "rampicante" in unmatched), and so does every other filter the request does not ask for.
+temp: the coldest it must survive, in °C: the figure given, or if there is none, frost: -5, very cold winters or \
+mountains: -15.
+heightMin, heightMax: how tall it grows, converted to cm: the figure given (at least 12 metres: heightMin 1200), or if \
+there is none, small or low: heightMax 50, tall: heightMin 200. About a height: heightMax alone.
+growthForm: annual, bamboo, biennial, bulb, climber, corm, fern, lichen, perennial, shrub or tree.
+light: the light the place gets. shade: no sun, a north-facing balcony. indirect: a bright room without direct sun. \
+partial: sun for part of the day. direct: full sun.
+ph: soil pH. Acid soil: 5. Alkaline or chalky soil: 8.
+edible: how good it is to eat, the lowest rating to accept, 1 to 5. Any fruit, vegetable or kitchen herb: 3. A fruit tree is \
+growthForm tree and edible 3.
+medicinal: the same for medicine. Healing plants in general: 3.
+otherUses: the same for things made from the plant. It lumps them all together, so also put the one asked for \
+(dye, fibre, oil, soap) in unmatched.
+aquatic: true for plants that live in water, a pond.
+drought: true for plants that get by on little water, dry places, or being forgotten.
+unmatched: every wish that no filter above covers, in the words and the language of the request, such as flower colour, \
+safe for cats, evergreen, fast growing, succulent. Never drop one silently. Leave out what a filter already covers.
+
+Examples:
+"erbe profumate da cucina per un terrazzo al sole"
+{"name":null,"temp":null,"heightMin":null,"heightMax":null,"growthForm":null,"light":"direct","ph":null,"edible":3,\
+"medicinal":null,"otherUses":null,"aquatic":null,"drought":null,"unmatched":["profumate"]}
+"un pesco nano"
+{"name":"Prunus persica","temp":null,"heightMin":null,"heightMax":null,"growthForm":null,"light":null,"ph":null,\
+"edible":null,"medicinal":null,"otherUses":null,"aquatic":null,"drought":null,"unmatched":["nano"]}
+"a shrub for making soap"
+{"name":null,"temp":null,"heightMin":null,"heightMax":null,"growthForm":"shrub","light":null,"ph":null,"edible":null,\
+"medicinal":null,"otherUses":3,"aquatic":null,"drought":null,"unmatched":["making soap"]}"""
+
+    # Where the model's word for a filter differs from the query string's.
+    NAMES = {"name": "q", "light": "kind"}
+
+    def __init__(self, url, key="", model=""):
+        self.url = urllib.parse.urlsplit(url.rstrip("/")) if url else None
+        self.key = key
+        self.model = model
+
+    def available(self):
+        return self.url is not None
+
+    @staticmethod
+    def schema():
+        # Every filter is required, and null when not asked for. Left optional,
+        # the model skips them: "basilico" came back with nothing set at all.
+        number = {"type": ["number", "null"]}
+        rating = {"enum": [None, 1, 2, 3, 4, 5]}
+        fields = {
+            "name": {"type": ["string", "null"]},
+            "temp": number, "heightMin": number, "heightMax": number,
+            "growthForm": {"enum": [None, *Catalog.FORMS]},
+            "light": {"enum": [None, *Catalog.KINDS]},
+            "ph": number,
+            "edible": rating, "medicinal": rating, "otherUses": rating,
+            "aquatic": {"enum": [None, True]},
+            "drought": {"enum": [None, True]},
+            "unmatched": {"type": "array", "items": {"type": "string"}},
+        }
+        return {"type": "object", "additionalProperties": False,
+                "properties": fields, "required": list(fields)}
+
+    def ask(self, question):
+        """The filters for a question, as the strings a query string would
+        carry, and what in it no filter covers. OSError when the model cannot
+        be reached, ValueError when it answers nonsense."""
+        answer = json.loads(self._call(question))
+        unmatched = [str(wish) for wish in answer.pop("unmatched", [])]
+        # A plant asked for by name is whatever the catalogue says it is, which
+        # is seldom what anybody would: a lemon is a shrub there, so "tree" on
+        # top of its name finds nothing.
+        # And a word like "fern" is no plant's name but a growth form itself.
+        name = str(answer.get("name") or "").strip()
+        if name.lower() in Catalog.FORMS:
+            answer["name"], answer["growthForm"] = None, name.lower()
+        elif name:
+            answer["growthForm"] = None
+        filters = {}
+        for name, value in answer.items():
+            if value is None:
+                continue
+            if value is True:
+                value = 1
+            text = "%g" % value if isinstance(value, (int, float)) else str(value).strip()
+            if text:
+                filters[self.NAMES.get(name, name)] = text
+        _, complaint = catalog_terms(urllib.parse.urlencode(filters))
+        if complaint:
+            raise ValueError(complaint)
+        return {"filters": filters, "unmatched": unmatched}
+
+    def _call(self, question):
+        body = json.dumps({
+            "model": self.model,
+            "messages": [{"role": "system", "content": self.PROMPT},
+                         {"role": "user", "content": question}],
+            # Reading a sentence, not writing one: no thinking first and no
+            # chance in it, so the same words always give the same filters.
+            "reasoning_effort": "off", "temperature": 0, "max_tokens": 400,
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": "filters", "strict": True, "schema": self.schema()}},
+        }).encode("utf-8")
+        kind = (http.client.HTTPSConnection if self.url.scheme == "https"
+                else http.client.HTTPConnection)
+        conn = kind(self.url.netloc, timeout=self.CONNECT_WAIT)
+        try:
+            conn.connect()
+            conn.sock.settimeout(self.ANSWER_WAIT)
+            conn.request("POST", self.url.path + "/chat/completions", body,
+                         {"Content-Type": "application/json",
+                          "Authorization": "Bearer " + self.key})
+            reply = conn.getresponse()
+            data = reply.read()
+        except http.client.HTTPException as exc:
+            raise OSError(repr(exc)) from exc
+        finally:
+            conn.close()
+        if reply.status != 200:
+            raise OSError("it answered %d" % reply.status)
+        try:
+            return json.loads(data)["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ValueError("no answer in the reply") from exc
+
+
 class Handler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"     # keep-alive: fewer round trips over Wi-Fi
     store = None
     catalog = None
+    asker = None
     _own_cache = False                # set when a route sends its own Cache-Control
 
     extensions_map = dict(SimpleHTTPRequestHandler.extensions_map)
@@ -933,6 +1096,9 @@ class Handler(SimpleHTTPRequestHandler):
         catalog = CATALOG_API.match(path)
         if catalog:
             return self._catalog_get(catalog.group(1))
+
+        if path == CATALOG_ASK:
+            return self._catalog_ask()
 
         thumb = CATALOG_THUMB.match(path)
         if thumb:
@@ -1055,9 +1221,43 @@ class Handler(SimpleHTTPRequestHandler):
             terms, complaint = catalog_terms(urllib.parse.urlsplit(self.path).query)
             if complaint:
                 return self._fail(400, complaint)
-            return self._send_json(200, self.catalog.search(terms))
+            found = self.catalog.search(terms)
+            # Sent with every search, which the page makes on opening anyway,
+            # so that it knows whether to offer the box at all.
+            found["ask"] = self.asker.available()
+            return self._send_json(200, found)
         except sqlite3.Error as exc:
             return self._fail(500, "Cannot read the catalogue: %s" % exc)
+
+    def _catalog_ask(self):
+        """A request in plain words, turned into filters for the search."""
+        if not self.asker.available():
+            return self._fail(503, "No model set up on this server")
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        question = (query.get("q") or [""])[0].strip()[:Asker.MAX_QUESTION]
+        if not question:
+            return self._fail(400, "Nothing was asked")
+        try:
+            answer = self.asker.ask(question)
+            # A right name need not be one the catalogue has: it lists no
+            # Petunia hybrida, and Sansevieria trifasciata only as a Dracaena.
+            # Of 70 common plants 8 were missing like that, and the genus found
+            # relatives of all 8, so that is what is searched — and the name is
+            # handed back as not covered.
+            name = answer["filters"].get("q", "")
+            genus = name.split(" ")[0]
+            if genus != name and not self.catalog.search({"q": name.lower()})["total"]:
+                answer["filters"]["q"] = genus
+                answer["unmatched"].insert(0, name)
+            return self._send_json(200, answer)
+        except sqlite3.Error as exc:
+            return self._fail(500, "Cannot read the catalogue: %s" % exc)
+        except ValueError as exc:
+            self.log_message("ask: %s", exc)
+            return self._fail(502, "the model gave no usable answer")
+        except OSError as exc:
+            self.log_message("ask: %s", exc)
+            return self._fail(503, "the model did not answer: it may be off or busy")
 
     def _thumb_get(self, page_id, rank=None):
         """A thumbnail, or with a rank one of the entry's 320 px photos."""
@@ -1223,6 +1423,11 @@ def main():
     Handler.store = Store(data)
     thumbs = Thumbs(os.path.join(os.path.dirname(os.path.abspath(catalog)), THUMBS_NAME))
     Handler.catalog = Catalog(catalog, thumbs)
+    # From the environment rather than the command line, because one of the
+    # three is a secret: `ps` shows arguments to everybody on the machine.
+    Handler.asker = Asker(os.environ.get("PLANTS_LLM_URL", ""),
+                          os.environ.get("PLANTS_LLM_KEY", ""),
+                          os.environ.get("PLANTS_LLM_MODEL", "qwen4-35b-a3b"))
     server = ThreadingHTTPServer((args.host, args.port), partial(Handler, directory=args.web))
 
     print("plants: http://%s:%d  web=%s  data=%s" % (args.host, args.port, args.web, data), flush=True)
@@ -1230,6 +1435,7 @@ def main():
           (catalog, "ready" if Handler.catalog.available() else "not installed"), flush=True)
     print("plants: photos %s (%s)" %
           (thumbs.path, "ready" if thumbs.available() else "not installed"), flush=True)
+    print("plants: ask %s" % (os.environ.get("PLANTS_LLM_URL") or "(not set up)"), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

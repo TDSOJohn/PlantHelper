@@ -539,7 +539,7 @@ plants: photos /home/…/data/plants.thumbs.sqlite (not installed)
 ### What you can search by
 
 The name box is always out; everything else folds away behind a **Filters**
-button and starts shut. Ten controls in front of a list you came here to read
+button and starts shut. A dozen controls in front of a list you came here to read
 is a page of form on a phone, and the name answers most searches on its own.
 The button carries a count of what is set — `Filters · 3` — and wears the
 accent while the panel is shut, because a filter you cannot see narrowing a
@@ -555,7 +555,10 @@ list you can is the one way an arrangement like this lies.
 | **soil pH** | entries whose recorded range covers that figure |
 | **edible · medicinal · other uses** | mentioned by a source, or rated *n*/5 or better by pfaf |
 | **aquatic** | entries the article marks as such |
+| **little water** | the 1,066 entries pfaf.org calls drought tolerant |
 | **only pfaf** | the 7,161 entries with a pfaf.org page behind them |
+
+Or describe it in your own words: see [asking in plain words](#asking-in-plain-words).
 
 The figures deliberately mean different things, because the data does.
 
@@ -613,18 +616,19 @@ value outside it is a 400 naming the eleven rather than a search that silently
 finds nothing.
 
 **Soil moisture**, **drought** and **weed potential** come from the same
-pfaf.org paragraph and are shown on an entry without being searchable — though
-the model's reading has since given 1,469 more entries a moisture from their
-article, in the same words, for 8,578 in all. Moisture is pfaf's phrase kept
-whole — `dry`, `moist`, `wet` and the three ways of having more than one —
-because "dry, moist or wet" is a plant that does not mind, and a point on a
-scale would put it in the middle with *moist*. `plants_db` writes that scale
-too, as `soil_moisture`; the app reads the phrase. The other two are read three ways rather than two, which
-is why they are facts on the page and not marks beside *Edible*: a mark is only
-ever "somebody said so", but here **"Not recorded" means pfaf.org has no page
-for this plant, while "Not tolerant" and "No" mean it has one and it says
-otherwise.** 7,161 entries answer at all; 1,066 tolerate drought and 679 are
-flagged weedy.
+pfaf.org paragraph. Only drought can be searched, as *Little water*, and only
+for its yes; the other two are just shown on an entry. The model's reading has
+since given 1,469 more entries a moisture from their article, in the same
+words, for 8,578 in all. Moisture is pfaf's phrase kept whole — `dry`, `moist`,
+`wet` and the three ways of having more than one — because "dry, moist or wet"
+is a plant that does not mind, and a point on a scale would put it in the
+middle with *moist*. `plants_db` writes that scale too, as `soil_moisture`; the
+app reads the phrase. Drought and weed potential are recorded three ways rather
+than two, which is why they are facts on the page and not marks beside
+*Edible*: a mark is only ever "somebody said so", but here **"Not recorded"
+means pfaf.org has no page for this plant, while "Not tolerant" and "No" mean
+it has one and it says otherwise.** 7,161 entries answer at all; 1,066 tolerate
+drought and 679 are flagged weedy.
 
 **pH** is asked as a range, because 7,854 of the 7,895 entries that record one
 record both ends — a share that went up with pfaf, whose soil bands always give
@@ -696,19 +700,53 @@ There is no humidity or hours-of-light filter: 22 and 36 entries record them.
 Neither moved with pfaf, which does not carry either. Both are implemented on
 the server, so adding one is a line of HTML if that ever changes.
 
-Nor is there a filter for growth form, evergreen-or-deciduous, growth rate,
-moisture, drought tolerance or weed potential, all of which the `pfaf` table
-holds and none of which reached `species`: 322 trees, 336 perennials, 250
-shrubs, 92 annuals, 43 bulbs, 37 climbers; 399 evergreen against 300 deciduous;
-245 drought-tolerant; 190 with weed potential. Those are the best candidates
-left, and they are a `plants_db` job rather than an app one — the columns have
-to be denormalised into `species` first. Joining `pfaf` live is not the way:
-the only key is a lowercased binomial with no index, the join takes minutes,
-and the table is absent from the small build entirely.
+Nor is there one for moisture or weed potential, which an entry shows and a
+search could ask about the way it asks about drought, or for evergreen against
+deciduous and growth rate. Those two never reached `species`: they are in the
+`pfaf` table only, so they are a `plants_db` job rather than an app one.
+Joining `pfaf` live is not the way: the only key is a lowercased binomial with
+no index, the join takes minutes, and the table is absent from the small build
+entirely.
 
 An entry that records nothing matches nothing — a search cannot honestly return
 "we don't know" as a yes. Most entries record nothing, so when a filter finds
 little the view says how much of the catalogue could have answered at all.
+
+### Asking in plain words
+
+*Or describe it* takes a request in Italian or English — "qualcosa per un
+balcone all'ombra, sotto i 50 cm" — and **Ask** turns it into the filters above:
+shade, up to 50 cm. They are set in the form and searched like any others, so
+they can be checked and changed. The line under the box says what was
+understood, and what the catalogue can't filter by ("safe for cats", "blue
+flowers"): nothing in the results takes those into account.
+
+- **A language model reads the sentence**, one short call per tap, never while
+  typing. It doesn't see the catalogue and doesn't suggest plants. About 2.5 s
+  with Qwen4 on the llm-box; longer if a chat is ahead of it, and after 50 s it
+  gives up.
+- **A name wins over a growth form**: pfaf.org files the lemon under shrubs, so
+  "tree" would lose it. A species the catalogue doesn't list is searched by its
+  genus, and the line says so.
+- **A new question replaces the filters**, it doesn't add to them. One that sets
+  none leaves the form and the list as they were.
+- **It can misread**, and rewording `Asker.PROMPT` for one question can upset
+  another ("almeno 15 metri" once became 2 m). After changing it, try a few
+  dozen questions again.
+
+The box is there only where a model is set up, in `/etc/plants.env` (root, mode
+600; `install.sh` never touches it), followed by `sudo systemctl restart
+plants`:
+
+```sh
+# any OpenAI-style API; comments only on lines of their own
+PLANTS_LLM_URL=http://127.0.0.1:8080/v1
+PLANTS_LLM_KEY=...
+# PLANTS_LLM_MODEL=qwen4-35b-a3b is the default
+```
+
+At my parents' it's the same file, with the llm-box's Tailscale address. With the
+model off or unreachable only Ask stops working, and it says so.
 
 ### Reading the results with the right suspicion
 
@@ -1029,8 +1067,9 @@ tokens, no CORS, no cloud account.
     GET    /photos/<id>.jpg
 
     GET    /api/catalog?q=&temp=&ph=&heightMin=&heightMax=&kind=
-                  &aquatic=&pfaf=&edible=&medicinal=&otherUses=&page=
+                  &aquatic=&drought=&pfaf=&edible=&medicinal=&otherUses=&page=
                                                 ->  one page of the catalogue
+    GET    /api/catalog/ask?q=                  ->  a request in plain words, as filters
     GET    /api/catalog/<pageId>                ->  one entry in full
     GET    /api/catalog/<pageId>/thumb          ->  its best photo, a 160 px JPEG
     GET    /api/catalog/<pageId>/photo/<rank>   ->  one of its photos, a 320 px JPEG
@@ -1057,11 +1096,12 @@ app keep working while the Pi reboots or Wi-Fi drops, and any edit made
 meanwhile is flagged and pushed on the next sync (on launch, when the tab
 becomes visible, or when the network returns).
 
-The two catalogue routes are the exception to all of the above: read-only,
-never cached on the phone, and answered straight from the SQLite file, which is
-opened `mode=ro` and never written by this process. `/data` is not served as a
-static directory, so the file cannot be fetched whole — which matters more than
-it used to, now that part of it is data nobody has licensed for redistribution.
+The catalogue routes are the exception to all of the above: read-only,
+never cached on the phone, and answered straight from the SQLite file (`ask`
+goes to the [model](#asking-in-plain-words) first), which is opened `mode=ro`
+and never written by this process. `/data` is not served as a static directory,
+so the file cannot be fetched whole — which matters more than it used to, now
+that part of it is data nobody has licensed for redistribution.
 
 ## Running on llm-box
 
@@ -1087,8 +1127,6 @@ For a new catalogue, also copy `data/plants.export.sqlite` and
   comment "plants from LAN"`. The tailnet needs no rule.
 - **Backup:** the list, the photos and the snapshots are in the box's nightly
   backup, the catalogue isn't. `sudo llm-box-restore plants` puts them back.
-- **The Pi** still has its old copy, as a fallback. Plants has to stay off there
-  (`sudo systemctl disable --now plants`), or there are two separate lists.
 
 ## Deploying on a headless Pi Zero 2 W
 

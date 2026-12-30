@@ -376,8 +376,21 @@
              autocapitalize="none" autocorrect="off" spellcheck="false"
              placeholder="monstera">
 
+      <!-- Only where the server has a language model to ask, which every search
+           reply says. It fills in the name above and the filters below, so
+           what it made of the words is there to be read and changed. -->
+      <div id="cat-ask-box" hidden>
+        <label for="cat-ask">Or describe it</label>
+        <div class="ask">
+          <input id="cat-ask" type="text" maxlength="300" autocomplete="off"
+                 enterkeyhint="go" placeholder="low, for a shady balcony">
+          <button id="cat-ask-go" class="btn" type="button">Ask</button>
+        </div>
+        <p id="cat-asked" class="hint" role="status" hidden></p>
+      </div>
+
       <!-- The name box is the control you reach for nine times in ten, so it
-           stays out here and the other nine fold away behind this. The button
+           stays out here and the other filters fold away behind this. The button
            counts what is set, because a filter you cannot see narrowing a
            result you can is the one way a panel like this lies. -->
       <div class="row">
@@ -484,6 +497,7 @@
 
         <div class="checks">
           <label><input id="cat-aquatic" type="checkbox"> Aquatic</label>
+          <label><input id="cat-drought" type="checkbox"> Little water</label>
           <label><input id="cat-pfaf" type="checkbox"> Only the 7,161 with a pfaf.org page</label>
         </div>
 

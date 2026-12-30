@@ -10,6 +10,9 @@ User=@USER@
 Group=@USER@
 WorkingDirectory=@APP_DIR@
 Environment=PYTHONUNBUFFERED=1
+# Optional: the language model behind Ask in the catalogue. Root-only, because
+# it holds a key. See "Asking in plain words" in the README.
+EnvironmentFile=-/etc/plants.env
 ExecStart=/usr/bin/python3 @APP_DIR@/server.py --web @APP_DIR@ --data @DATA_DIR@/plants.json --port @PORT@
 Restart=always
 RestartSec=3

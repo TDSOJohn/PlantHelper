@@ -209,10 +209,10 @@ function catalogError(status, message) {
   return err;
 }
 
-async function catalogRequest(suffix) {
+async function catalogRequest(suffix, wait = TIMEOUT) {
   const options = { cache: 'no-store', headers: { Accept: 'application/json' } };
   if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
-    options.signal = AbortSignal.timeout(TIMEOUT);
+    options.signal = AbortSignal.timeout(wait);
   }
 
   let res;
@@ -241,7 +241,7 @@ async function catalogRequest(suffix) {
 const CATALOG_FIELDS = {
   temp: 'text', heightMin: 'text', heightMax: 'text', growthForm: 'select',
   kind: 'select', ph: 'text', edible: 'select', medicinal: 'select',
-  otherUses: 'select', aquatic: 'check', pfaf: 'check',
+  otherUses: 'select', aquatic: 'check', drought: 'check', pfaf: 'check',
 };
 
 const catalogFilters = () => {
@@ -280,6 +280,7 @@ function drawCatalogControls(filters) {
   // Nothing typed anywhere is nothing to clear, and the button is dead weight
   // above a list. The name counts here where it does not in the tally.
   $('#cat-clear').hidden = !set && !filters.q;
+  if (catalogAsked) drawAsked(askedText(filters, catalogAsked));
 }
 
 let catalogTimer = null;
@@ -328,6 +329,95 @@ async function runCatalogSearch(page) {
   drawCatalog(doc, filters);
 }
 
+/* ---------- asking in plain words ----------
+
+   "Qualcosa per un balcone all'ombra" is a question the filters can answer and
+   the name box cannot. The server has a language model turn the words into
+   those same filters; they are put in the form here and searched like any
+   others. The model is slow and shared, so it is asked once, on the button,
+   and never while typing. */
+
+const ASK_WAIT = 58000;          // over the server's own wait, so its reason is the one shown
+
+let catalogAsked = null;         // what the last question asked that no filter covers
+let askRun = 0;                  // an answer that comes after Clear is dropped
+
+function drawAsked(text, isError) {
+  const line = $('#cat-asked');
+  line.hidden = !text;
+  line.textContent = text;
+  line.classList.toggle('error', !!isError);
+}
+
+function forgetAsked() {
+  askRun++;
+  catalogAsked = null;
+  $('#cat-ask-go').disabled = false;
+  drawAsked('');
+}
+
+/**
+ * What the question became: the filters as they stand in the form now, so the
+ * line stays true when one is changed by hand, then whatever was left out. The
+ * second half matters most: "safe for cats" is not something the catalogue
+ * knows, and a list that ignored it in silence would read as an answer.
+ */
+function askedText(f, unmatched) {
+  const picked = (name) => $('#cat-' + name).selectedOptions[0].text.toLowerCase();
+  const height = [f.heightMin && 'from ' + f.heightMin, f.heightMax && 'up to ' + f.heightMax]
+    .filter(Boolean).join(' ');
+  const set = [f.q, f.growthForm && picked('growthForm'), f.kind && picked('kind'),
+               f.temp && 'survives ' + f.temp + ' °C', height && height + ' cm',
+               f.ph && 'pH ' + f.ph,
+               ...Object.keys(CATALOG_USES).map((name) =>
+                 f[name] && CATALOG_USES[name].toLowerCase() + ' ' + picked(name)),
+               f.aquatic && 'aquatic', f.drought && 'little water'].filter(Boolean);
+  return [set.length ? 'Searching for: ' + set.join(' · ') + '.' : '',
+          unmatched.length ? 'The catalogue can’t filter by: ' + unmatched.join(', ') + '.' : '']
+    .filter(Boolean).join(' ');
+}
+
+async function askCatalog() {
+  const question = $('#cat-ask').value.trim();
+  if (!question || $('#cat-ask-go').disabled) return;
+
+  forgetAsked();
+  const mine = askRun;
+  $('#cat-ask-go').disabled = true;
+  drawAsked('Asking…');
+
+  let answer;
+  try {
+    answer = await catalogRequest('/ask?q=' + encodeURIComponent(question), ASK_WAIT);
+  } catch (e) {
+    if (mine !== askRun) return;
+    $('#cat-ask-go').disabled = false;
+    return drawAsked('Cannot ask — ' + e.message + '.', true);
+  }
+  if (mine !== askRun) return;
+  $('#cat-ask-go').disabled = false;
+
+  // Nothing to search by leaves the form, and the list under it, as they were.
+  if (!Object.keys(answer.filters).length) {
+    return drawAsked(askedText({}, answer.unmatched) || 'Nothing there to search by.');
+  }
+
+  // A new question starts from a clean form: it says what is wanted, not what
+  // to change about the last search.
+  $('#cat-q').value = answer.filters.q || '';
+  for (const name of Object.keys(CATALOG_FIELDS)) {
+    const value = answer.filters[name] || '';
+    const node = $('#cat-' + name);
+    if (CATALOG_FIELDS[name] === 'check') node.checked = value === '1';
+    else node.value = value;
+  }
+  catalogAsked = answer.unmatched;
+  catalogPage = 0;
+  // Not from another page: a search there would cancel an entry still loading.
+  // The form is set, and coming back to the catalogue searches with it.
+  if (!$('#view-catalog').hidden) queueCatalogSearch(0);
+}
+
 /**
  * Why a filter found nothing, in the catalogue's own terms.
  *
@@ -352,6 +442,7 @@ function noMatchReason(doc, filters) {
   note(filters.growthForm, cover.form, 'record a growth form');
   note(filters.kind, cover.light, 'record the kind of light');
   note(filters.aquatic, cover.aquatic, 'are marked aquatic');
+  note(filters.drought, cover.drought, 'are recorded as drought tolerant');
   note(filters.pfaf, cover.pfaf, 'have a pfaf.org page behind them');
 
   // Each of the three uses asks one of two questions. Asked as a rating they
@@ -380,6 +471,7 @@ function drawCatalog(doc, filters) {
   list.textContent = '';
   for (const entry of doc.results) list.appendChild(catalogRow(entry));
 
+  $('#cat-ask-box').hidden = !doc.ask;
   $('#cat-error').hidden = true;
   $('#cat-error').textContent = '';
 

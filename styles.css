@@ -673,7 +673,7 @@ input.invalid { border-color: var(--danger); }
 
 /* ---------- the catalogue's filters ----------
 
-   Folded away by default and opened by the button above them. Nine controls
+   Folded away by default and opened by the button above them. Eleven controls
    is a page of form on a phone in front of a list you came here to read, and
    the name box answers most searches on its own — so these wait until asked
    for, and the button counts what is set so a hidden filter cannot quietly
@@ -711,6 +711,11 @@ input.invalid { border-color: var(--danger); }
 /* A select carries whole sentences here ("Rated 3/5 or better"), so unlike an
    inline one it takes what is left of the row instead of sizing to a guess. */
 .filter select { flex: 1; min-width: 0; padding: 8px 10px; }
+
+/* The box for asking in plain words, with its button on the same line. */
+.ask { display: flex; gap: 10px; }
+.ask input { flex: 1; min-width: 0; }
+.ask .btn { flex: none; }
 
 /* The tick boxes and the two paragraphs are about the panel, not about one
    column of it, so they run the full width underneath. */
