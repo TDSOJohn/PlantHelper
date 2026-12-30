@@ -1,0 +1,9 @@
+# Plants' icon on the llm-box homescreen (http://llm-box/).
+# Copied to /etc/homescreen/apps.d/plants.toml, with homescreen.svg next to it as plants.svg;
+# see "Running on llm-box" in ../README.md.
+name   = "Plants"
+port   = 8098
+health = "/manifest.webmanifest"
+icon   = "plants.svg"
+color  = "green"
+order  = 27

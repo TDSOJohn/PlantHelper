@@ -1,7 +1,8 @@
 # Plants
 
-A personal database of the plants I own, served from a Raspberry Pi on the home
-network. A tab bar moves between **Today** (what needs water), **All plants**,
+A personal database of the plants I own, served on the home network: from my
+llm-box since 2026-12-30 ([Running on llm-box](#running-on-llm-box)), from a
+Raspberry Pi before that, which is what "the Pi" below refers to. A tab bar moves between **Today** (what needs water), **All plants**,
 **Species**, **Seeds**, **Catalogue** and **Settings**. The arrow at the top
 left shows up only on the pages that bar cannot reach — a plant, a species, a
 sowing, a catalogue entry, and the forms that add or edit them — because
@@ -1061,6 +1062,33 @@ never cached on the phone, and answered straight from the SQLite file, which is
 opened `mode=ro` and never written by this process. `/data` is not served as a
 static directory, so the file cannot be fetched whole — which matters more than
 it used to, now that part of it is data nobody has licensed for redistribution.
+
+## Running on llm-box
+
+Since 2026-12-30 at <http://llm-box:8098> (tailnet, also away from home) or
+<http://llm-box.local:8098> (LAN). Use one of the two on the phone: each address
+keeps its own offline copy.
+
+Same service and folders as on the Pi, installed with `PORT=8098`, because the
+homescreen has port 80. Always pass it, or the service tries port 80 and fails.
+From this folder:
+
+```sh
+rsync -a --exclude=.git --exclude=data ./ llmbox:/tmp/plants/
+ssh -t llmbox 'cd /tmp/plants && sudo PORT=8098 ./install.sh --app-only; rm -r /tmp/plants'
+```
+
+For a new catalogue, also copy `data/plants.export.sqlite` and
+`data/plants.thumbs.sqlite` into `/tmp/plants/data/` and leave out `--app-only`.
+
+- **Homescreen icon:** `deploy/homescreen.toml` and `deploy/homescreen.svg`, as
+  `plants.toml` and `plants.svg` in `/etc/homescreen/apps.d/`.
+- **Firewall:** `sudo ufw allow from 192.168.1.0/24 to any port 8098 proto tcp
+  comment "plants from LAN"`. The tailnet needs no rule.
+- **Backup:** the list, the photos and the snapshots are in the box's nightly
+  backup, the catalogue isn't. `sudo llm-box-restore plants` puts them back.
+- **The Pi** still has its old copy, as a fallback. Plants has to stay off there
+  (`sudo systemctl disable --now plants`), or there are two separate lists.
 
 ## Deploying on a headless Pi Zero 2 W
 
